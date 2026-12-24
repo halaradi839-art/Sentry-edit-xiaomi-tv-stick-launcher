@@ -56,7 +56,10 @@ jobs:
       - name: Build installable debug APK
         working-directory: android-tv
         run: |
-          gradle assembleDebug --no-daemon --stacktrace
+          SDK_PATH="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          echo "sdk.dir=${SDK_PATH}" > local.properties
+          ls -lh app/src/main/res/raw/bg_video.mp4
+          gradle assembleDebug --no-daemon
           cp app/build/outputs/apk/debug/app-debug.apk ../XiaomiTVStickLauncher.apk
 
       - name: Upload APK artifact

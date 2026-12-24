@@ -46,6 +46,7 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
     private var videoSpeed = 1.0f
 
     @SuppressLint("SetJavaScriptEnabled")
+    @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -84,9 +85,7 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
                 databaseEnabled = true
                 allowFileAccess = true
                 allowContentAccess = true
-                @Suppress("DEPRECATION")
                 allowFileAccessFromFileURLs = true
-                @Suppress("DEPRECATION")
                 allowUniversalAccessFromFileURLs = true
                 mediaPlaybackRequiresUserGesture = false
                 cacheMode = WebSettings.LOAD_DEFAULT
@@ -112,8 +111,8 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         webView.requestFocus()
     }
 
+    @Suppress("DEPRECATION")
     private fun hideSystemUi() {
-        @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility = (
             View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
                 or View.SYSTEM_UI_FLAG_FULLSCREEN

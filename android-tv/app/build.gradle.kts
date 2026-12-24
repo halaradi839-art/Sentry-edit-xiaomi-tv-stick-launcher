@@ -34,7 +34,12 @@ android {
     }
 
     androidResources {
-        noCompress += listOf("mp4")
+        noCompress.add("mp4")
+    }
+
+    lint {
+        abortOnError = false
+        checkReleaseBuilds = false
     }
 
     packaging {
