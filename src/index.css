@@ -20,6 +20,12 @@
     color: #ffffff;
   }
 
+  html.android-native,
+  html.android-native body,
+  html.android-native #root {
+    background-color: transparent !important;
+  }
+
   h1,
   h2,
   h3,

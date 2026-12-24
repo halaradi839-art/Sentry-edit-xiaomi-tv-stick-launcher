@@ -27,6 +27,16 @@ export function AppLaunchModal({
   if (!app) return null;
 
   const handleOpen = () => {
+    if (window.AndroidTV?.isNativeAndroidTV?.()) {
+      const ok =
+        app.packageName === 'com.android.tv.settings'
+          ? (window.AndroidTV.openTvSettings(), true)
+          : window.AndroidTV.launchApp(app.packageName);
+      if (ok) {
+        onClose();
+        return;
+      }
+    }
     setLaunching(true);
     window.setTimeout(() => {
       setLaunching(false);

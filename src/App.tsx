@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import {
   APP_CATEGORIES,
+  BACKGROUND_VIDEO_DURATION,
   DEFAULT_APPS,
   DEFAULT_FAVORITE_IDS,
 } from './data/apps';
@@ -37,7 +38,6 @@ const DEFAULT_SETTINGS: VideoSettings = {
   volume: 0.7,
   paused: false,
   playbackRate: 1,
-  loopArtworkOnly: false,
   fit: 'cover',
   scrimOpacity: 0, // Crystal clear by default
   glassStyle: 'crystal', // Zero blur by default
@@ -62,7 +62,30 @@ function formatTime(sec: number): string {
   return `${m}:${rem.toString().padStart(2, '0')}`;
 }
 
+function categorizeNativePackage(pkg: string, name: string): AppCategory {
+  const p = `${pkg} ${name}`.toLowerCase();
+  if (/netflix|youtube|prime|amazonvideo|disney|hbo|max|stremio|smarttube|apple\.atve|hulu|peacock/.test(p)) {
+    return 'Streaming';
+  }
+  if (/crunchyroll|twitch|pluto|tubi|live|iptv|tivimate|anime/.test(p)) {
+    return 'Live & Anime';
+  }
+  if (/spotify|music|tidal|tunein|deezer|soundcloud|radio/.test(p)) {
+    return 'Music';
+  }
+  if (/game|retroarch|steam|moonlight|geforce|emulator|arcade|ppsspp|dolphin/.test(p)) {
+    return 'Games';
+  }
+  return 'Media & Tools';
+}
+
 export default function App() {
+  const isNativeAndroid = useMemo(
+    () => typeof window !== 'undefined' && Boolean(window.AndroidTV?.isNativeAndroidTV?.()),
+    []
+  );
+
+  const [nativeApps, setNativeApps] = useState<TvAppItem[] | null>(null);
   const [activeTab, setActiveTab] = useState<NavTab>('home');
   const [selectedCategory, setSelectedCategory] = useState<AppCategory | 'All'>('All');
   const [searchOpen, setSearchOpen] = useState(false);
@@ -72,7 +95,7 @@ export default function App() {
   const [launchedApp, setLaunchedApp] = useState<TvAppItem | null>(null);
   const [scrolled, setScrolled] = useState(false);
   const [videoTime, setVideoTime] = useState(0);
-  const [videoDuration, setVideoDuration] = useState(26.76);
+  const [videoDuration, setVideoDuration] = useState(BACKGROUND_VIDEO_DURATION);
 
   const [favoriteIds, setFavoriteIds] = useState<string[]>(() =>
     loadJson<string[]>(STORAGE_KEYS.favorites, DEFAULT_FAVORITE_IDS)
@@ -93,7 +116,48 @@ export default function App() {
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const allAppsAnchorRef = useRef<HTMLElement | null>(null);
 
-  const allApps = useMemo(() => [...DEFAULT_APPS, ...customApps], [customApps]);
+  // Mark document root transparent when running inside the Xiaomi TV Stick APK
+  useEffect(() => {
+    if (!isNativeAndroid) return;
+    document.documentElement.classList.add('android-native');
+    try {
+      const raw = window.AndroidTV?.getInstalledApps() ?? '[]';
+      const parsed = JSON.parse(raw) as Array<{
+        name: string;
+        packageName: string;
+        iconBase64?: string;
+      }>;
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        const mapped: TvAppItem[] = parsed.map((item) => ({
+          id: item.packageName,
+          name: item.name,
+          packageName: item.packageName,
+          category: categorizeNativePackage(item.packageName, item.name),
+          accent: '#F5B942',
+          subtitle: item.packageName,
+          version: 'Installed',
+          size: 'TV App',
+          iconBase64: item.iconBase64 || undefined,
+        }));
+        setNativeApps(mapped);
+        setFavoriteIds((prev) => {
+          const valid = prev.filter((id) => mapped.some((m) => m.id === id));
+          return valid.length > 0 ? valid : mapped.slice(0, 8).map((m) => m.id);
+        });
+        setFocusedAppId(mapped[0].id);
+      }
+    } catch {
+      // Fallback to default catalog
+    }
+    return () => {
+      document.documentElement.classList.remove('android-native');
+    };
+  }, [isNativeAndroid]);
+
+  const allApps = useMemo(() => {
+    const base = nativeApps && nativeApps.length > 0 ? nativeApps : DEFAULT_APPS;
+    return [...base, ...customApps];
+  }, [nativeApps, customApps]);
 
   const favoriteApps = useMemo(() => {
     const byId = new Map(allApps.map((a) => [a.id, a]));
@@ -177,6 +241,22 @@ export default function App() {
     setFavoriteIds((prev) => prev.filter((id) => id !== appId));
   }, []);
 
+  // On real Xiaomi TV Stick, open installed apps directly; on web preview open the launch modal
+  const handleLaunchApp = useCallback(
+    (app: TvAppItem) => {
+      if (isNativeAndroid && !app.isCustom && window.AndroidTV) {
+        if (app.packageName === 'com.android.tv.settings') {
+          window.AndroidTV.openTvSettings();
+          return;
+        }
+        const ok = window.AndroidTV.launchApp(app.packageName);
+        if (ok) return;
+      }
+      setLaunchedApp(app);
+    },
+    [isNativeAndroid]
+  );
+
   const handleTabChange = useCallback((tab: NavTab) => {
     setActiveTab(tab);
     setSearchOpen(false);
@@ -184,7 +264,7 @@ export default function App() {
     scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
-  // Spatial D-pad movement across visible TV tiles (works identically for physical remote & virtual Mi Remote)
+  // Spatial D-pad movement across visible TV tiles
   const moveFocus = useCallback((dir: 'up' | 'down' | 'left' | 'right') => {
     const tiles = Array.from(
       document.querySelectorAll<HTMLElement>('[data-tv-tile="true"]')
@@ -327,10 +407,15 @@ export default function App() {
       : 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-5 md:gap-6';
 
   return (
-    <div className="relative h-screen w-screen overflow-hidden bg-[#050403] text-white">
-      {/* Exact uploaded 1080p video background — full clarity, zero blur */}
+    <div
+      className={`relative h-screen w-screen overflow-hidden text-white ${
+        isNativeAndroid ? 'bg-transparent' : 'bg-[#050403]'
+      }`}
+    >
+      {/* Exact uploaded 1080p video background — native hardware MediaPlayer on APK, HTML5 video on web */}
       <VideoBackground
         settings={settings}
+        isNativeAndroid={isNativeAndroid}
         onTimeUpdate={(t, d) => {
           setVideoTime(t);
           setVideoDuration(d);
@@ -415,7 +500,7 @@ export default function App() {
                     glassStyle={settings.glassStyle}
                     compact={settings.tileSize === 'compact'}
                     onFocus={() => setFocusedAppId(app.id)}
-                    onLaunch={setLaunchedApp}
+                    onLaunch={handleLaunchApp}
                     onToggleFavorite={toggleFavorite}
                   />
                 ))}
@@ -424,9 +509,8 @@ export default function App() {
           </section>
         ) : activeTab === 'home' ? (
           <>
-            {/* Hero viewport: ~60% open sky/video frame so the full HD clip shines uninterrupted */}
+            {/* Hero viewport: ~60% open video frame so the full HD clip shines uninterrupted */}
             <section className="min-h-screen flex flex-col justify-end px-6 md:px-12 pb-10 md:pb-12 pt-24">
-              {/* Quiet unboxed focus readout resting just above the favorites dock */}
               {focusedApp && (
                 <div className="mb-5 md:mb-6 flex items-end justify-between gap-4">
                   <div className="min-w-0">
@@ -465,12 +549,11 @@ export default function App() {
                       glassStyle={settings.glassStyle}
                       compact={settings.tileSize === 'compact'}
                       onFocus={() => setFocusedAppId(app.id)}
-                      onLaunch={setLaunchedApp}
+                      onLaunch={handleLaunchApp}
                       onToggleFavorite={toggleFavorite}
                     />
                   ))}
 
-                  {/* Quick shortcut tile to add custom apps */}
                   <button
                     type="button"
                     data-tv-tile="true"
@@ -527,7 +610,7 @@ export default function App() {
                           glassStyle={settings.glassStyle}
                           compact={settings.tileSize === 'compact'}
                           onFocus={() => setFocusedAppId(app.id)}
-                          onLaunch={setLaunchedApp}
+                          onLaunch={handleLaunchApp}
                           onToggleFavorite={toggleFavorite}
                         />
                       ))}
@@ -557,7 +640,6 @@ export default function App() {
                 All Apps
               </h1>
 
-              {/* Interactive category filter buttons */}
               <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
                 {(['All', ...APP_CATEGORIES] as const).map((cat) => {
                   const active = selectedCategory === cat;
@@ -589,7 +671,7 @@ export default function App() {
                   glassStyle={settings.glassStyle}
                   compact={settings.tileSize === 'compact'}
                   onFocus={() => setFocusedAppId(app.id)}
-                  onLaunch={setLaunchedApp}
+                  onLaunch={handleLaunchApp}
                   onToggleFavorite={toggleFavorite}
                 />
               ))}
@@ -644,7 +726,7 @@ export default function App() {
                     glassStyle={settings.glassStyle}
                     compact={settings.tileSize === 'compact'}
                     onFocus={() => setFocusedAppId(app.id)}
-                    onLaunch={setLaunchedApp}
+                    onLaunch={handleLaunchApp}
                     onToggleFavorite={toggleFavorite}
                   />
                 ))}
@@ -685,8 +767,7 @@ export default function App() {
                 <div className="flex items-center justify-between text-xs text-white/90 tv-text-shadow tabular-nums mb-1.5">
                   <span>Background Loop</span>
                   <span>
-                    {formatTime(videoTime)} /{' '}
-                    {formatTime(settings.loopArtworkOnly ? 19 : videoDuration)}
+                    {formatTime(videoTime)} / {formatTime(videoDuration)}
                   </span>
                 </div>
                 <div className="w-full h-1.5 rounded-full bg-white/20 overflow-hidden">
@@ -695,28 +776,12 @@ export default function App() {
                     style={{
                       width: `${Math.min(
                         100,
-                        (videoTime /
-                          Math.max(1, settings.loopArtworkOnly ? 19 : videoDuration)) *
-                          100
+                        (videoTime / Math.max(1, videoDuration)) * 100
                       )}%`,
                     }}
                   />
                 </div>
               </div>
-
-              <button
-                type="button"
-                onClick={() =>
-                  updateSettings({ loopArtworkOnly: !settings.loopArtworkOnly })
-                }
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap cursor-pointer transition-colors ${
-                  settings.loopArtworkOnly
-                    ? 'bg-[#f5b942] text-[#141008] font-semibold'
-                    : 'bg-white/12 text-white hover:bg-white/20'
-                }`}
-              >
-                {settings.loopArtworkOnly ? 'Loop 0:00–0:19' : 'Full Video'}
-              </button>
 
               <button
                 type="button"
@@ -775,7 +840,7 @@ export default function App() {
         paused={settings.paused}
         onDirection={moveFocus}
         onOk={() => {
-          if (focusedApp) setLaunchedApp(focusedApp);
+          if (focusedApp) handleLaunchApp(focusedApp);
         }}
         onBack={() => {
           if (launchedApp) setLaunchedApp(null);

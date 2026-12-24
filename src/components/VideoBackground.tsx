@@ -1,16 +1,40 @@
 import { useEffect, useRef } from 'react';
-import { ARTWORK_LOOP_END_SECONDS, BACKGROUND_VIDEO_SRC } from '../data/apps';
+import { BACKGROUND_VIDEO_DURATION, BACKGROUND_VIDEO_SRC } from '../data/apps';
 import type { VideoSettings } from '../types/tv';
 
 interface VideoBackgroundProps {
   settings: VideoSettings;
+  isNativeAndroid: boolean;
   onTimeUpdate?: (currentTime: number, duration: number) => void;
 }
 
-export function VideoBackground({ settings, onTimeUpdate }: VideoBackgroundProps) {
+export function VideoBackground({
+  settings,
+  isNativeAndroid,
+  onTimeUpdate,
+}: VideoBackgroundProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
+  // When running inside the Xiaomi TV Stick APK, drive the hardware-accelerated native MediaPlayer directly
   useEffect(() => {
+    if (!isNativeAndroid || !window.AndroidTV) return;
+    window.AndroidTV.setVideoMuted(settings.muted);
+    window.AndroidTV.setVideoVolume(settings.volume);
+    window.AndroidTV.setVideoPaused(settings.paused);
+    window.AndroidTV.setVideoFit(settings.fit);
+    window.AndroidTV.setVideoSpeed(settings.playbackRate);
+  }, [
+    isNativeAndroid,
+    settings.muted,
+    settings.volume,
+    settings.paused,
+    settings.fit,
+    settings.playbackRate,
+  ]);
+
+  // Browser preview HTML5 video controls
+  useEffect(() => {
+    if (isNativeAndroid) return;
     const video = videoRef.current;
     if (!video) return;
 
@@ -24,7 +48,6 @@ export function VideoBackground({ settings, onTimeUpdate }: VideoBackgroundProps
       const playPromise = video.play();
       if (playPromise && typeof playPromise.catch === 'function') {
         playPromise.catch(() => {
-          // Browser autoplay policy fallback: keep playing muted if unmuted autoplay is blocked
           if (!video.muted) {
             video.muted = true;
             video.play().catch(() => {});
@@ -32,35 +55,38 @@ export function VideoBackground({ settings, onTimeUpdate }: VideoBackgroundProps
         });
       }
     }
-  }, [settings.muted, settings.volume, settings.paused, settings.playbackRate]);
+  }, [isNativeAndroid, settings.muted, settings.volume, settings.paused, settings.playbackRate]);
 
   const handleTimeUpdate = () => {
     const video = videoRef.current;
     if (!video) return;
-
-    if (settings.loopArtworkOnly && video.currentTime >= ARTWORK_LOOP_END_SECONDS) {
-      video.currentTime = 0;
-      if (!settings.paused) {
-        video.play().catch(() => {});
-      }
-    }
-
-    onTimeUpdate?.(video.currentTime, Number.isFinite(video.duration) ? video.duration : 26.76);
+    onTimeUpdate?.(
+      video.currentTime,
+      Number.isFinite(video.duration) ? video.duration : BACKGROUND_VIDEO_DURATION
+    );
   };
 
   return (
-    <div className="fixed inset-0 z-0 overflow-hidden bg-[#050403] pointer-events-none select-none">
-      <video
-        ref={videoRef}
-        src={BACKGROUND_VIDEO_SRC}
-        autoPlay
-        loop={!settings.loopArtworkOnly}
-        muted={settings.muted}
-        playsInline
-        preload="auto"
-        onTimeUpdate={handleTimeUpdate}
-        className={`w-full h-full ${settings.fit === 'cover' ? 'object-cover' : 'object-contain'} transition-opacity duration-300`}
-      />
+    <div
+      className={`fixed inset-0 z-0 overflow-hidden pointer-events-none select-none ${
+        isNativeAndroid ? 'bg-transparent' : 'bg-[#050403]'
+      }`}
+    >
+      {!isNativeAndroid && (
+        <video
+          ref={videoRef}
+          src={BACKGROUND_VIDEO_SRC}
+          autoPlay
+          loop
+          muted={settings.muted}
+          playsInline
+          preload="auto"
+          onTimeUpdate={handleTimeUpdate}
+          className={`w-full h-full ${
+            settings.fit === 'cover' ? 'object-cover' : 'object-contain'
+          } transition-opacity duration-300`}
+        />
+      )}
 
       {/* User-controlled uniform dim layer — defaults to 0% so the video is crystal clear */}
       {settings.scrimOpacity > 0 && (

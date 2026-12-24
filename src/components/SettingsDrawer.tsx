@@ -221,24 +221,20 @@ export function SettingsDrawer({
               </div>
             </div>
 
-            {/* Loop artwork only */}
-            <button
-              type="button"
-              onClick={() => onUpdate({ loopArtworkOnly: !settings.loopArtworkOnly })}
-              className="w-full flex items-center justify-between py-3 px-3.5 rounded-xl bg-white/6 hover:bg-white/10 border border-white/10 transition-colors cursor-pointer text-left"
-            >
-              <div>
-                <div className="text-sm font-medium text-white">Skip outro card</div>
-                <div className="text-xs text-white/55">Loop 0:00–0:19 continuously</div>
-              </div>
-              <span
-                className={`w-10 h-6 rounded-full p-0.5 transition-colors flex items-center ${
-                  settings.loopArtworkOnly ? 'bg-[#f5b942] justify-end' : 'bg-white/20 justify-start'
-                }`}
+            {/* Android TV system settings shortcut (shown on real Xiaomi TV Stick) */}
+            {typeof window !== 'undefined' && Boolean(window.AndroidTV?.isNativeAndroidTV?.()) && (
+              <button
+                type="button"
+                onClick={() => window.AndroidTV?.openTvSettings()}
+                className="w-full flex items-center justify-between py-3 px-3.5 rounded-xl bg-white/8 hover:bg-white/14 border border-white/14 transition-colors cursor-pointer text-left"
               >
-                <span className="w-5 h-5 rounded-full bg-white shadow" />
-              </span>
-            </button>
+                <div>
+                  <div className="text-sm font-medium text-white">Xiaomi TV Settings</div>
+                  <div className="text-xs text-white/55">Wi-Fi, display & default home app</div>
+                </div>
+                <span className="text-xs font-medium text-[#f5b942]">Open</span>
+              </button>
+            )}
           </section>
 
           {/* Layout & Remote */}

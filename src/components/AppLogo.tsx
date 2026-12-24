@@ -24,6 +24,19 @@ interface AppLogoProps {
 }
 
 export function AppLogo({ app, size = 'md' }: AppLogoProps) {
+  if (app.iconBase64) {
+    const imgSize =
+      size === 'lg' ? 'w-16 h-16' : size === 'sm' ? 'w-11 h-11' : 'w-14 h-14';
+    return (
+      <img
+        src={app.iconBase64}
+        alt={app.name}
+        referrerPolicy="no-referrer"
+        className={`${imgSize} object-contain rounded-xl drop-shadow-[0_4px_12px_rgba(0,0,0,0.65)]`}
+      />
+    );
+  }
+
   const iconClass =
     size === 'lg' ? 'w-11 h-11' : size === 'sm' ? 'w-6 h-6' : 'w-8 h-8';
 
