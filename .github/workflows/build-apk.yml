@@ -31,6 +31,7 @@ jobs:
           rm -rf android-tv/app/src/main/assets/www
           mkdir -p android-tv/app/src/main/assets/www
           cp -r dist/* android-tv/app/src/main/assets/www/
+          sed -i 's/ crossorigin//g' android-tv/app/src/main/assets/www/index.html
           # Remove web copy of videos so APK only bundles the single native hardware-decoded video
           rm -rf android-tv/app/src/main/assets/www/assets/aistudio
 

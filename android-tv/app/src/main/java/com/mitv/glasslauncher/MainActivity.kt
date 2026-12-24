@@ -11,33 +11,37 @@ import android.graphics.Matrix
 import android.graphics.SurfaceTexture
 import android.graphics.drawable.Drawable
 import android.media.MediaPlayer
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.util.Base64
+import android.view.Gravity
 import android.view.Surface
 import android.view.TextureView
 import android.view.View
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import android.widget.TextView
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.io.InputStream
 
 class MainActivity : Activity(), TextureView.SurfaceTextureListener {
 
-    private lateinit var textureView: TextureView
-    private lateinit var webView: WebView
+    private var textureView: TextureView? = null
+    private var webView: WebView? = null
     private var mediaPlayer: MediaPlayer? = null
     private var surface: Surface? = null
 
-    private var bgVideoWidth = 1920
+    private var bgVideoWidth = 1440
     private var bgVideoHeight = 1080
     private var videoMuted = true
     private var videoPaused = false
@@ -45,82 +49,157 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
     private var videoFit = "cover"
     private var videoSpeed = 1.0f
 
+    private val appHost = "launcher.local"
+
     @SuppressLint("SetJavaScriptEnabled")
     @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        hideSystemUi()
+        try {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            hideSystemUi()
 
-        val root = FrameLayout(this).apply {
-            setBackgroundColor(Color.BLACK)
-        }
-
-        // Layer 1: Hardware-accelerated looping 1080p background video
-        textureView = TextureView(this).apply {
-            surfaceTextureListener = this@MainActivity
-        }
-        root.addView(
-            textureView,
-            FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT
-            )
-        )
-
-        // Layer 2: Crystal-clear transparent WebView showing the launcher menu & real TV apps
-        webView = WebView(this).apply {
-            setBackgroundColor(Color.TRANSPARENT)
-            setLayerType(View.LAYER_TYPE_HARDWARE, null)
-            isFocusable = true
-            isFocusableInTouchMode = true
-            overScrollMode = View.OVER_SCROLL_NEVER
-            isVerticalScrollBarEnabled = false
-            isHorizontalScrollBarEnabled = false
-
-            settings.apply {
-                javaScriptEnabled = true
-                domStorageEnabled = true
-                databaseEnabled = true
-                allowFileAccess = true
-                allowContentAccess = true
-                allowFileAccessFromFileURLs = true
-                allowUniversalAccessFromFileURLs = true
-                mediaPlaybackRequiresUserGesture = false
-                cacheMode = WebSettings.LOAD_DEFAULT
-                useWideViewPort = true
-                loadWithOverviewMode = true
+            val root = FrameLayout(this).apply {
+                setBackgroundColor(Color.BLACK)
             }
 
-            webChromeClient = WebChromeClient()
-            webViewClient = WebViewClient()
-            addJavascriptInterface(TvBridge(), "AndroidTV")
-            loadUrl("file:///android_asset/www/index.html")
-        }
-
-        root.addView(
-            webView,
-            FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT
+            // Layer 1: Hardware-accelerated looping video background
+            val tv = TextureView(this).apply {
+                surfaceTextureListener = this@MainActivity
+            }
+            textureView = tv
+            root.addView(
+                tv,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                )
             )
-        )
 
-        setContentView(root)
-        webView.requestFocus()
+            // Layer 2: Crystal-clear transparent WebView served over virtual HTTPS (fixes ES module CORS on TV WebView)
+            val wv = WebView(this).apply {
+                setBackgroundColor(Color.TRANSPARENT)
+                setLayerType(View.LAYER_TYPE_HARDWARE, null)
+                isFocusable = true
+                isFocusableInTouchMode = true
+                overScrollMode = View.OVER_SCROLL_NEVER
+                isVerticalScrollBarEnabled = false
+                isHorizontalScrollBarEnabled = false
+
+                settings.apply {
+                    javaScriptEnabled = true
+                    domStorageEnabled = true
+                    databaseEnabled = true
+                    allowFileAccess = true
+                    allowContentAccess = true
+                    mediaPlaybackRequiresUserGesture = false
+                    cacheMode = WebSettings.LOAD_DEFAULT
+                    useWideViewPort = true
+                    loadWithOverviewMode = true
+                }
+
+                webChromeClient = WebChromeClient()
+                webViewClient = object : WebViewClient() {
+                    override fun shouldInterceptRequest(
+                        view: WebView?,
+                        request: WebResourceRequest?
+                    ): WebResourceResponse? {
+                        val url = request?.url ?: return null
+                        if (url.host == appHost) {
+                            return serveLocalAsset(url.path ?: "/")
+                        }
+                        return super.shouldInterceptRequest(view, request)
+                    }
+
+                    @Suppress("DEPRECATION")
+                    override fun shouldInterceptRequest(
+                        view: WebView?,
+                        url: String?
+                    ): WebResourceResponse? {
+                        if (url != null && url.startsWith("https://$appHost")) {
+                            val path = url.removePrefix("https://$appHost").substringBefore("?").substringBefore("#")
+                            return serveLocalAsset(path)
+                        }
+                        return super.shouldInterceptRequest(view, url)
+                    }
+                }
+
+                addJavascriptInterface(TvBridge(), "AndroidTV")
+                loadUrl("https://$appHost/index.html")
+            }
+            webView = wv
+
+            root.addView(
+                wv,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                )
+            )
+
+            setContentView(root)
+            wv.requestFocus()
+        } catch (t: Throwable) {
+            showFallbackError(t)
+        }
+    }
+
+    private fun showFallbackError(t: Throwable) {
+        val text = TextView(this).apply {
+            setBackgroundColor(Color.BLACK)
+            setTextColor(Color.WHITE)
+            textSize = 18f
+            gravity = Gravity.CENTER
+            setPadding(48, 48, 48, 48)
+            this.text = "do i wana know? encountered a startup error:\n\n${t.javaClass.simpleName}: ${t.message}"
+        }
+        setContentView(text)
+    }
+
+    private fun serveLocalAsset(rawPath: String): WebResourceResponse? {
+        val cleanPath = if (rawPath.isBlank() || rawPath == "/") "index.html" else rawPath.trimStart('/')
+        val assetPath = "www/$cleanPath"
+        return try {
+            val stream: InputStream = assets.open(assetPath)
+            val mime = guessMimeType(cleanPath)
+            val headers = mapOf("Access-Control-Allow-Origin" to "*")
+            WebResourceResponse(mime, "UTF-8", 200, "OK", headers, stream)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun guessMimeType(path: String): String {
+        val lower = path.lowercase()
+        return when {
+            lower.endsWith(".html") -> "text/html"
+            lower.endsWith(".js") || lower.endsWith(".mjs") -> "application/javascript"
+            lower.endsWith(".css") -> "text/css"
+            lower.endsWith(".json") -> "application/json"
+            lower.endsWith(".svg") -> "image/svg+xml"
+            lower.endsWith(".png") -> "image/png"
+            lower.endsWith(".jpg") || lower.endsWith(".jpeg") -> "image/jpeg"
+            lower.endsWith(".webp") -> "image/webp"
+            lower.endsWith(".woff2") -> "font/woff2"
+            lower.endsWith(".mp4") -> "video/mp4"
+            else -> "application/octet-stream"
+        }
     }
 
     @Suppress("DEPRECATION")
     private fun hideSystemUi() {
-        window.decorView.systemUiVisibility = (
-            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-                or View.SYSTEM_UI_FLAG_FULLSCREEN
-                or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-        )
+        try {
+            window.decorView.systemUiVisibility = (
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                    or View.SYSTEM_UI_FLAG_FULLSCREEN
+                    or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                    or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                    or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                    or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+            )
+        } catch (_: Throwable) {
+        }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -131,45 +210,60 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
     override fun onResume() {
         super.onResume()
         hideSystemUi()
-        webView.onResume()
+        try {
+            webView?.onResume()
+        } catch (_: Throwable) {
+        }
         if (!videoPaused) {
             try {
                 mediaPlayer?.start()
-            } catch (_: IllegalStateException) {
+            } catch (_: Throwable) {
             }
         }
     }
 
     override fun onPause() {
         super.onPause()
-        webView.onPause()
+        try {
+            webView?.onPause()
+        } catch (_: Throwable) {
+        }
         try {
             if (mediaPlayer?.isPlaying == true) {
                 mediaPlayer?.pause()
             }
-        } catch (_: IllegalStateException) {
+        } catch (_: Throwable) {
         }
     }
 
     override fun onDestroy() {
         releasePlayer()
-        webView.destroy()
+        try {
+            webView?.destroy()
+        } catch (_: Throwable) {
+        }
         super.onDestroy()
     }
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        // Send Escape to the web launcher so modals close and Back returns to Home cleanly
-        webView.evaluateJavascript(
-            "window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));",
-            null
-        )
+        try {
+            webView?.evaluateJavascript(
+                "window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));",
+                null
+            )
+        } catch (_: Throwable) {
+        }
     }
 
     override fun onSurfaceTextureAvailable(st: SurfaceTexture, width: Int, height: Int) {
-        surface?.release()
-        surface = Surface(st)
-        initPlayer(surface!!)
+        try {
+            surface?.release()
+            val s = Surface(st)
+            surface = s
+            initPlayer(s)
+        } catch (_: Throwable) {
+        }
     }
 
     override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, width: Int, height: Int) {
@@ -178,7 +272,10 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
 
     override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
         releasePlayer()
-        surface?.release()
+        try {
+            surface?.release()
+        } catch (_: Throwable) {
+        }
         surface = null
         return true
     }
@@ -190,66 +287,88 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
     private fun initPlayer(targetSurface: Surface) {
         releasePlayer()
         try {
-            val uri = Uri.parse("android.resource://$packageName/${R.raw.bg_video}")
-            val player = MediaPlayer().apply {
-                setSurface(targetSurface)
-                setDataSource(this@MainActivity, uri)
-                isLooping = true
-                setOnVideoSizeChangedListener { _, w, h ->
+            val afd = resources.openRawResourceFd(R.raw.bg_video) ?: return
+            val player = MediaPlayer()
+            try {
+                player.setSurface(targetSurface)
+                player.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+                afd.close()
+                player.isLooping = true
+                player.setOnVideoSizeChangedListener { _, w, h ->
                     if (w > 0 && h > 0) {
                         this@MainActivity.bgVideoWidth = w
                         this@MainActivity.bgVideoHeight = h
                         applyVideoMatrix()
                     }
                 }
-                setOnPreparedListener { mp ->
-                    applyVolumeAndSpeed(mp)
+                player.setOnPreparedListener { mp ->
+                    applyVolume(mp)
                     applyVideoMatrix()
                     if (!videoPaused) {
-                        mp.start()
+                        try {
+                            mp.start()
+                            if (videoSpeed != 1.0f) {
+                                applySpeed(mp)
+                            }
+                        } catch (_: Throwable) {
+                        }
                     }
                 }
-                prepareAsync()
+                player.setOnErrorListener { _, _, _ -> true }
+                player.prepareAsync()
+                mediaPlayer = player
+            } catch (_: Throwable) {
+                try {
+                    afd.close()
+                } catch (_: Throwable) {
+                }
+                try {
+                    player.release()
+                } catch (_: Throwable) {
+                }
             }
-            mediaPlayer = player
-        } catch (_: Exception) {
-            // Keep UI usable even if video fails on an unusual device decoder
+        } catch (_: Throwable) {
         }
     }
 
     private fun releasePlayer() {
         try {
             mediaPlayer?.stop()
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
         }
         try {
             mediaPlayer?.release()
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
         }
         mediaPlayer = null
     }
 
-    private fun applyVolumeAndSpeed(mp: MediaPlayer?) {
+    private fun applyVolume(mp: MediaPlayer?) {
         mp ?: return
         val level = if (videoMuted) 0f else videoVolume.coerceIn(0f, 1f)
         try {
             mp.setVolume(level, level)
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
         }
+    }
+
+    private fun applySpeed(mp: MediaPlayer?) {
+        mp ?: return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             try {
                 val params = mp.playbackParams
                 params.setSpeed(videoSpeed.coerceIn(0.5f, 2.0f))
                 mp.playbackParams = params
                 if (videoPaused) mp.pause()
-            } catch (_: Exception) {
+            } catch (_: Throwable) {
             }
         }
     }
 
     private fun applyVideoMatrix() {
-        val viewW = textureView.width.toFloat()
-        val viewH = textureView.height.toFloat()
+        val tv = textureView ?: return
+        val viewW = tv.width.toFloat()
+        val viewH = tv.height.toFloat()
         if (viewW <= 0f || viewH <= 0f || bgVideoWidth <= 0 || bgVideoHeight <= 0) return
 
         val ratioView = viewW / viewH
@@ -267,7 +386,6 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
                 scaleY = 1f
             }
         } else {
-            // Cover: fill entire TV screen cleanly without black bars
             if (ratioVideo > ratioView) {
                 scaleX = ratioVideo / ratioView
                 scaleY = 1f
@@ -277,25 +395,34 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
             }
         }
 
-        val matrix = Matrix()
-        matrix.setScale(scaleX, scaleY, viewW / 2f, viewH / 2f)
-        textureView.setTransform(matrix)
+        try {
+            val matrix = Matrix()
+            matrix.setScale(scaleX, scaleY, viewW / 2f, viewH / 2f)
+            tv.setTransform(matrix)
+        } catch (_: Throwable) {
+        }
     }
 
     private fun drawableToBase64(drawable: Drawable): String {
+        var bitmap: Bitmap? = null
         return try {
-            val size = 96
-            val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-            val canvas = Canvas(bitmap)
+            val size = 64
+            val b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            bitmap = b
+            val canvas = Canvas(b)
             drawable.setBounds(0, 0, size, size)
             drawable.draw(canvas)
             val stream = ByteArrayOutputStream()
-            bitmap.compress(Bitmap.CompressFormat.PNG, 90, stream)
-            bitmap.recycle()
+            b.compress(Bitmap.CompressFormat.PNG, 85, stream)
             val encoded = Base64.encodeToString(stream.toByteArray(), Base64.NO_WRAP)
             "data:image/png;base64,$encoded"
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             ""
+        } finally {
+            try {
+                bitmap?.recycle()
+            } catch (_: Throwable) {
+            }
         }
     }
 
@@ -306,48 +433,55 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
 
         @JavascriptInterface
         fun getInstalledApps(): String {
-            val pm = packageManager
-            val seen = HashSet<String>()
-            val items = mutableListOf<Triple<String, String, String>>()
+            return try {
+                val pm = packageManager
+                val seen = HashSet<String>()
+                val items = mutableListOf<Triple<String, String, String>>()
 
-            val intents = listOf(
-                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER),
-                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-            )
+                val intents = listOf(
+                    Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER),
+                    Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                )
 
-            for (intent in intents) {
-                val resolved = try {
-                    pm.queryIntentActivities(intent, 0)
-                } catch (_: Exception) {
-                    emptyList()
-                }
-                for (info in resolved) {
-                    val pkg = info.activityInfo?.packageName ?: continue
-                    if (pkg == packageName || seen.contains(pkg)) continue
-                    seen.add(pkg)
-
-                    val label = info.loadLabel(pm)?.toString()?.trim().takeUnless { it.isNullOrEmpty() }
-                        ?: pkg
-                    val icon = try {
-                        drawableToBase64(info.loadIcon(pm))
-                    } catch (_: Exception) {
-                        ""
+                for (intent in intents) {
+                    val resolved = try {
+                        pm.queryIntentActivities(intent, 0)
+                    } catch (_: Throwable) {
+                        emptyList()
                     }
-                    items.add(Triple(label, pkg, icon))
+                    for (info in resolved) {
+                        val pkg = info.activityInfo?.packageName ?: continue
+                        if (pkg == packageName || seen.contains(pkg)) continue
+                        seen.add(pkg)
+
+                        val label = try {
+                            info.loadLabel(pm)?.toString()?.trim().takeUnless { it.isNullOrEmpty() } ?: pkg
+                        } catch (_: Throwable) {
+                            pkg
+                        }
+                        val icon = try {
+                            drawableToBase64(info.loadIcon(pm))
+                        } catch (_: Throwable) {
+                            ""
+                        }
+                        items.add(Triple(label, pkg, icon))
+                    }
                 }
-            }
 
-            items.sortBy { it.first.lowercase() }
+                items.sortBy { it.first.lowercase() }
 
-            val array = JSONArray()
-            for ((name, pkg, icon) in items) {
-                val obj = JSONObject()
-                obj.put("name", name)
-                obj.put("packageName", pkg)
-                obj.put("iconBase64", icon)
-                array.put(obj)
+                val array = JSONArray()
+                for ((name, pkg, icon) in items) {
+                    val obj = JSONObject()
+                    obj.put("name", name)
+                    obj.put("packageName", pkg)
+                    obj.put("iconBase64", icon)
+                    array.put(obj)
+                }
+                array.toString()
+            } catch (_: Throwable) {
+                "[]"
             }
-            return array.toString()
         }
 
         @JavascriptInterface
@@ -360,7 +494,7 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 startActivity(intent)
                 true
-            } catch (_: Exception) {
+            } catch (_: Throwable) {
                 false
             }
         }
@@ -370,7 +504,7 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
             runOnUiThread {
                 try {
                     startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                } catch (_: Exception) {
+                } catch (_: Throwable) {
                 }
             }
         }
@@ -379,7 +513,7 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         fun setVideoMuted(muted: Boolean) {
             runOnUiThread {
                 videoMuted = muted
-                applyVolumeAndSpeed(mediaPlayer)
+                applyVolume(mediaPlayer)
             }
         }
 
@@ -387,7 +521,7 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         fun setVideoVolume(volume: Float) {
             runOnUiThread {
                 videoVolume = volume
-                applyVolumeAndSpeed(mediaPlayer)
+                applyVolume(mediaPlayer)
             }
         }
 
@@ -401,7 +535,7 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
                     } else {
                         mediaPlayer?.start()
                     }
-                } catch (_: Exception) {
+                } catch (_: Throwable) {
                 }
             }
         }
@@ -418,7 +552,7 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         fun setVideoSpeed(rate: Float) {
             runOnUiThread {
                 videoSpeed = rate
-                applyVolumeAndSpeed(mediaPlayer)
+                applySpeed(mediaPlayer)
             }
         }
     }
