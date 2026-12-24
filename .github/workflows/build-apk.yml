@@ -75,6 +75,7 @@ jobs:
         run: |
           rm -rf gh-pages-out
           mkdir -p gh-pages-out
+          touch gh-pages-out/.nojekyll
           cp do-i-wana-know.apk gh-pages-out/do-i-wana-know.apk
           cat > gh-pages-out/index.html <<'EOF'
           <!doctype html>
@@ -85,14 +86,16 @@ jobs:
               <title>do i wana know? — Download APK</title>
               <style>
                 body { margin:0; font-family:system-ui,sans-serif; background:#0b0907; color:#fff; display:flex; min-height:100vh; align-items:center; justify-content:center; text-align:center; padding:24px; }
-                a { display:inline-block; margin-top:20px; padding:16px 32px; background:#f5b942; color:#141008; font-weight:700; font-size:20px; border-radius:14px; text-decoration:none; }
+                a { display:inline-block; margin-top:24px; padding:20px 44px; background:#f5b942; color:#141008; font-weight:800; font-size:24px; border-radius:16px; text-decoration:none; }
+                a:focus, a:hover { outline:4px solid #fff; outline-offset:4px; }
+                p { color:#d6d0c4; font-size:18px; }
               </style>
             </head>
             <body>
               <div>
                 <h1>do i wana know?</h1>
                 <p>Xiaomi TV Stick Launcher APK</p>
-                <a href="./do-i-wana-know.apk" download>Download APK</a>
+                <a href="./do-i-wana-know.apk" autofocus>Download APK</a>
               </div>
             </body>
           </html>
@@ -113,18 +116,22 @@ jobs:
           name: do i wana know? (APK)
           make_latest: true
           body: |
-            Direct APK download link (no redirect, best for Xiaomi TV Stick):
+            ### Best link for Xiaomi TV Stick Downloader (direct .apk, no redirect)
+            https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/do-i-wana-know.apk
+
+            ### Backup direct link
             https://raw.githubusercontent.com/${{ github.repository }}/gh-pages/do-i-wana-know.apk
 
-            Standard GitHub Releases link:
+            ### Standard GitHub Releases link
             https://github.com/${{ github.repository }}/releases/download/latest/do-i-wana-know.apk
 
-            Once installed, it appears as **do i wana know?** with your custom icon.
-            Enable **Storage permission** and **Install unknown apps** for your TV browser/Downloader.
+            Note: Repo must be **Public** for TV downloads without signing into GitHub.
+            To enable the `github.io` link once: **Repo Settings → Pages → Deploy from branch → `gh-pages` / `(root)` → Save**.
           files: do-i-wana-know.apk
 
-      - name: Write direct download link to summary
+      - name: Write direct download links to summary
         run: |
-          echo "### Download APK on your Xiaomi TV Stick" >> "$GITHUB_STEP_SUMMARY"
-          echo "- **Direct no-redirect link (best for TV browsers / Downloader):** \`https://raw.githubusercontent.com/${{ github.repository }}/gh-pages/do-i-wana-know.apk\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "### Download APK directly on your Xiaomi TV Stick" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **GitHub Pages (best — proper APK content-type, zero redirect):** \`https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/do-i-wana-know.apk\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Raw GitHub (works immediately on Public repo):** \`https://raw.githubusercontent.com/${{ github.repository }}/gh-pages/do-i-wana-know.apk\`" >> "$GITHUB_STEP_SUMMARY"
           echo "- **Releases link:** \`https://github.com/${{ github.repository }}/releases/download/latest/do-i-wana-know.apk\`" >> "$GITHUB_STEP_SUMMARY"
