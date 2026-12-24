@@ -1,9 +1,9 @@
 import type { AppCategory, TvAppItem } from '../types/tv';
 
 export const BACKGROUND_VIDEO_SRC =
-  '/assets/aistudio/4156bccaebc1f8aadbb4ce3c0d0cb223_ebdcc493.mp4';
+  '/assets/aistudio/b746db6b578104069b149fca78ac4cf4_e3b335a9.mp4';
 
-export const BACKGROUND_VIDEO_DURATION = 14.72;
+export const BACKGROUND_VIDEO_DURATION = 26.02;
 
 export const APP_CATEGORIES: AppCategory[] = [
   'Streaming',
