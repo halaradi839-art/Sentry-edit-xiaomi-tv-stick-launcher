@@ -37,8 +37,8 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
     private var mediaPlayer: MediaPlayer? = null
     private var surface: Surface? = null
 
-    private var videoWidth = 1920
-    private var videoHeight = 1080
+    private var bgVideoWidth = 1920
+    private var bgVideoHeight = 1080
     private var videoMuted = true
     private var videoPaused = false
     private var videoVolume = 0.7f
@@ -197,8 +197,8 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
                 isLooping = true
                 setOnVideoSizeChangedListener { _, w, h ->
                     if (w > 0 && h > 0) {
-                        videoWidth = w
-                        videoHeight = h
+                        this@MainActivity.bgVideoWidth = w
+                        this@MainActivity.bgVideoHeight = h
                         applyVideoMatrix()
                     }
                 }
@@ -250,10 +250,10 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
     private fun applyVideoMatrix() {
         val viewW = textureView.width.toFloat()
         val viewH = textureView.height.toFloat()
-        if (viewW <= 0f || viewH <= 0f || videoWidth <= 0 || videoHeight <= 0) return
+        if (viewW <= 0f || viewH <= 0f || bgVideoWidth <= 0 || bgVideoHeight <= 0) return
 
         val ratioView = viewW / viewH
-        val ratioVideo = videoWidth.toFloat() / videoHeight.toFloat()
+        val ratioVideo = bgVideoWidth.toFloat() / bgVideoHeight.toFloat()
 
         val scaleX: Float
         val scaleY: Float
