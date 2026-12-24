@@ -71,6 +71,41 @@ jobs:
           path: do-i-wana-know.apk
           retention-days: 30
 
+      - name: Publish direct non-redirect APK link (gh-pages branch)
+        run: |
+          rm -rf gh-pages-out
+          mkdir -p gh-pages-out
+          cp do-i-wana-know.apk gh-pages-out/do-i-wana-know.apk
+          cat > gh-pages-out/index.html <<'EOF'
+          <!doctype html>
+          <html>
+            <head>
+              <meta charset="utf-8" />
+              <meta name="viewport" content="width=device-width,initial-scale=1" />
+              <title>do i wana know? — Download APK</title>
+              <style>
+                body { margin:0; font-family:system-ui,sans-serif; background:#0b0907; color:#fff; display:flex; min-height:100vh; align-items:center; justify-content:center; text-align:center; padding:24px; }
+                a { display:inline-block; margin-top:20px; padding:16px 32px; background:#f5b942; color:#141008; font-weight:700; font-size:20px; border-radius:14px; text-decoration:none; }
+              </style>
+            </head>
+            <body>
+              <div>
+                <h1>do i wana know?</h1>
+                <p>Xiaomi TV Stick Launcher APK</p>
+                <a href="./do-i-wana-know.apk" download>Download APK</a>
+              </div>
+            </body>
+          </html>
+          EOF
+          cd gh-pages-out
+          git init -b gh-pages
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add .
+          git commit -m "Publish do-i-wana-know.apk"
+          git remote add origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
+          git push --force origin gh-pages
+
       - name: Publish downloadable APK release
         uses: softprops/action-gh-release@v2
         with:
@@ -78,14 +113,18 @@ jobs:
           name: do i wana know? (APK)
           make_latest: true
           body: |
-            Direct APK download link for Xiaomi TV Stick Downloader:
+            Direct APK download link (no redirect, best for Xiaomi TV Stick):
+            https://raw.githubusercontent.com/${{ github.repository }}/gh-pages/do-i-wana-know.apk
+
+            Standard GitHub Releases link:
             https://github.com/${{ github.repository }}/releases/download/latest/do-i-wana-know.apk
 
             Once installed, it appears as **do i wana know?** with your custom icon.
-            Make sure **Install unknown apps** is enabled for Downloader or Send Files to TV.
+            Enable **Storage permission** and **Install unknown apps** for your TV browser/Downloader.
           files: do-i-wana-know.apk
 
       - name: Write direct download link to summary
         run: |
           echo "### Download APK on your Xiaomi TV Stick" >> "$GITHUB_STEP_SUMMARY"
-          echo "Direct link (paste into Downloader): \`https://github.com/${{ github.repository }}/releases/download/latest/do-i-wana-know.apk\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Direct no-redirect link (best for TV browsers / Downloader):** \`https://raw.githubusercontent.com/${{ github.repository }}/gh-pages/do-i-wana-know.apk\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Releases link:** \`https://github.com/${{ github.repository }}/releases/download/latest/do-i-wana-know.apk\`" >> "$GITHUB_STEP_SUMMARY"
