@@ -3,6 +3,8 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+val ciVersionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+
 android {
     namespace = "com.mitv.glasslauncher"
     compileSdk = 34
@@ -10,17 +12,27 @@ android {
     defaultConfig {
         applicationId = "com.mitv.glasslauncher"
         minSdk = 21
-        targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        targetSdk = 33
+        versionCode = ciVersionCode
+        versionName = "1.0.$ciVersionCode"
+    }
+
+    signingConfigs {
+        getByName("debug") {
+            enableV1Signing = true
+            enableV2Signing = true
+        }
     }
 
     buildTypes {
         debug {
             isMinifyEnabled = false
+            isDebuggable = false
+            signingConfig = signingConfigs.getByName("debug")
         }
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
 
@@ -50,5 +62,5 @@ android {
 }
 
 dependencies {
-    // Pure Android framework dependencies keep the APK lean, fast, and reliable on Xiaomi TV Stick
+    // Pure Android framework dependencies keep the APK universal across all Xiaomi TV Stick CPUs
 }

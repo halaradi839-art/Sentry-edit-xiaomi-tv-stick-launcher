@@ -53,14 +53,16 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Build installable debug APK
+      - name: Build and verify installable APK
         working-directory: android-tv
         run: |
           SDK_PATH="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           echo "sdk.dir=${SDK_PATH}" > local.properties
-          ls -lh app/src/main/res/raw/bg_video.mp4
-          gradle assembleDebug --no-daemon
-          cp app/build/outputs/apk/debug/app-debug.apk ../do-i-wana-know.apk
+          gradle assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk ../do-i-wana-know.apk
+          "${SDK_PATH}/build-tools/34.0.0/apksigner" verify --verbose ../do-i-wana-know.apk
+          "${SDK_PATH}/build-tools/34.0.0/aapt" dump badging ../do-i-wana-know.apk | head -n 20
+          ls -lh ../do-i-wana-know.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -74,5 +76,16 @@ jobs:
         with:
           tag_name: latest
           name: do i wana know? (APK)
-          body: Download `do-i-wana-know.apk` and sideload it onto your Xiaomi TV Stick using Downloader or ADB. Once installed, it appears as **do i wana know?** with your custom icon.
+          make_latest: true
+          body: |
+            Direct APK download link for Xiaomi TV Stick Downloader:
+            https://github.com/${{ github.repository }}/releases/download/latest/do-i-wana-know.apk
+
+            Once installed, it appears as **do i wana know?** with your custom icon.
+            Make sure **Install unknown apps** is enabled for Downloader or Send Files to TV.
           files: do-i-wana-know.apk
+
+      - name: Write direct download link to summary
+        run: |
+          echo "### Download APK on your Xiaomi TV Stick" >> "$GITHUB_STEP_SUMMARY"
+          echo "Direct link (paste into Downloader): \`https://github.com/${{ github.repository }}/releases/download/latest/do-i-wana-know.apk\`" >> "$GITHUB_STEP_SUMMARY"
