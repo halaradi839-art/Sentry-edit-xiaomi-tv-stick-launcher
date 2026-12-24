@@ -239,7 +239,7 @@ class MainActivity : Activity(), TextureView.SurfaceTextureListener {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             try {
                 val params = mp.playbackParams
-                params.speed = videoSpeed.coerceIn(0.5f, 2.0f)
+                params.setSpeed(videoSpeed.coerceIn(0.5f, 2.0f))
                 mp.playbackParams = params
                 if (videoPaused) mp.pause()
             } catch (_: Exception) {
