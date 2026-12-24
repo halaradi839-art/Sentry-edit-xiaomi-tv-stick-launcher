@@ -60,19 +60,19 @@ jobs:
           echo "sdk.dir=${SDK_PATH}" > local.properties
           ls -lh app/src/main/res/raw/bg_video.mp4
           gradle assembleDebug --no-daemon
-          cp app/build/outputs/apk/debug/app-debug.apk ../XiaomiTVStickLauncher.apk
+          cp app/build/outputs/apk/debug/app-debug.apk ../do-i-wana-know.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: XiaomiTVStickLauncher-APK
-          path: XiaomiTVStickLauncher.apk
+          name: do-i-wana-know-APK
+          path: do-i-wana-know.apk
           retention-days: 30
 
       - name: Publish downloadable APK release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: Xiaomi TV Stick Launcher APK
-          body: Download `XiaomiTVStickLauncher.apk` and sideload it onto your Xiaomi TV Stick using Downloader or ADB.
-          files: XiaomiTVStickLauncher.apk
+          name: do i wana know? (APK)
+          body: Download `do-i-wana-know.apk` and sideload it onto your Xiaomi TV Stick using Downloader or ADB. Once installed, it appears as **do i wana know?** with your custom icon.
+          files: do-i-wana-know.apk
