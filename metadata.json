@@ -1,0 +1,6 @@
+{
+  "name": "Xiaomi TV Stick Launcher",
+  "description": "A crystal-clear Xiaomi TV Stick launcher with a full-bleed looping HD video background, transparent scrollable app rows, and D-pad remote navigation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
